@@ -57,6 +57,19 @@ pub fn remove_drive(id: &str) -> Result<DriveConfig> {
     Ok(removed)
 }
 
+/// Replaces an existing drive configuration by id, returning the previous config.
+pub fn update_drive(updated: DriveConfig) -> Result<DriveConfig> {
+    updated.validate()?;
+    let mut all = load_drives()?;
+    let idx = all
+        .iter()
+        .position(|d| d.id == updated.id)
+        .ok_or_else(|| Error::NotFound(format!("drive '{}' not found", updated.id)))?;
+    let previous = std::mem::replace(&mut all[idx], updated);
+    save_drives(&all)?;
+    Ok(previous)
+}
+
 /// Fetches a single drive by id.
 pub fn get_drive(id: &str) -> Result<DriveConfig> {
     load_drives()?
@@ -156,6 +169,17 @@ mod tests {
         add_drive(d1).unwrap();
         add_drive(d2).unwrap();
         assert_eq!(load_drives().unwrap().len(), 2);
+
+        let mut d2_upd = get_drive("s3").unwrap();
+        d2_upd.label = "Wasabi Primary".into();
+        d2_upd.logo_on_drive = false;
+        d2_upd.bandwidth_kbps = 4096;
+        let prev = update_drive(d2_upd).unwrap();
+        assert_eq!(prev.label, "Wasabi Backup");
+        let after = get_drive("s3").unwrap();
+        assert_eq!(after.label, "Wasabi Primary");
+        assert!(!after.logo_on_drive);
+        assert_eq!(after.bandwidth_kbps, 4096);
 
         remove_drive("gdrive").unwrap();
         assert_eq!(load_drives().unwrap().len(), 1);

@@ -1168,6 +1168,7 @@ mountlet icon export</div>
               <button class="btn btn-secondary btn-sm" data-act="unmount" data-id="${esc(d.id)}">Unmount</button>
               <button class="btn btn-secondary btn-sm" data-act="test" data-id="${esc(d.id)}">Test</button>
               <button class="btn btn-secondary btn-sm" data-act="copy" data-id="${esc(d.id)}">Copy Command</button>
+              <button class="btn btn-secondary btn-sm" data-act="edit" data-id="${esc(d.id)}">Edit</button>
               <button class="btn btn-secondary btn-sm" data-act="logo" data-id="${esc(d.id)}" data-enabled="${!d.logo_on_drive}">${d.logo_on_drive ? 'Hide Logo' : 'Show Logo'}</button>
               <button class="btn btn-danger btn-sm" data-act="remove" data-id="${esc(d.id)}">Remove</button>
             </div>
@@ -1199,6 +1200,9 @@ mountlet icon export</div>
       } catch {
         toast(p.command || 'Unable to copy');
       }
+    } else if (act === 'edit') {
+      const drv = state.drives.find((x) => x.id === id);
+      if (drv) openEditModal(drv);
     } else if (act === 'logo') {
       const r = await api('/api/drives/logo?id=' + encodeURIComponent(id) + '&enabled=' + enabled, { method: 'POST' });
       toast(r.ok ? ('Drive logo ' + (enabled === 'true' ? 'enabled' : 'disabled')) : 'Failed');
@@ -1245,21 +1249,88 @@ mountlet icon export</div>
     letSel.innerHTML = avail.map((l) => `<option value="${l}">${l}:</option>`).join('');
   }
 
+  let editingId = null;
+
+  function uniqueDriveId(base) {
+    const used = new Set(state.drives.map((d) => d.id));
+    if (!used.has(base)) return base;
+    let n = 2;
+    while (used.has(base + '-' + n)) n++;
+    return base + '-' + n;
+  }
+
+  function nextFreeLetter(prefer) {
+    const usedLetters = new Set(state.drives.map((d) => (d.drive_letter || '').toUpperCase()));
+    const avail = state.letters.length ? state.letters : 'DEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+    if (prefer && !usedLetters.has(prefer.toUpperCase())) return prefer.toUpperCase();
+    return avail.find((l) => !usedLetters.has(l.toUpperCase())) || avail[0] || 'G';
+  }
+
   function openAddModal(providerId) {
+    editingId = null;
+    $('#add-title').textContent = 'Add Cloud Drive';
+    $('#add-form button[type="submit"]').textContent = 'Save Drive';
+    $('#f-id').readOnly = false;
+    $('#f-provider').disabled = false;
     if (providerId) {
       $('#f-provider').value = providerId;
     }
     syncProviderDefaults();
+    $('#f-letter').value = nextFreeLetter();
+    $('#add-modal').classList.add('open');
+  }
+
+  function openEditModal(d) {
+    editingId = d.id;
+    $('#add-title').textContent = 'Edit Drive — ' + d.id;
+    $('#add-form button[type="submit"]').textContent = 'Update Drive';
+    $('#f-provider').value = d.provider_id;
+    $('#f-provider').disabled = true;
+    $('#f-id').value = d.id;
+    $('#f-id').readOnly = true;
+    $('#f-label').value = d.label || d.id;
+    const letSel = $('#f-letter');
+    if (![...letSel.options].some((o) => o.value === d.drive_letter)) {
+      const opt = document.createElement('option');
+      opt.value = d.drive_letter;
+      opt.textContent = d.drive_letter + ':';
+      letSel.appendChild(opt);
+    }
+    letSel.value = d.drive_letter;
+    $('#f-kind').value = d.kind || 'network';
+    $('#f-endpoint').value = d.endpoint || '';
+    $('#f-bucket').value = d.bucket || '';
+    $('#f-region').value = d.region || 'us-east-1';
+    $('#f-user').value = d.username || '';
+    $('#f-path').value = d.remote_path || '/';
+    $('#f-bw').value = String(d.bandwidth_kbps || 0);
+    $('#f-cache').value = String(d.cache_max_mb || 1024);
+    $('#f-proxy').value = d.proxy_url || '';
+    $('#f-logo').checked = !!d.logo_on_drive;
+    $('#f-reconnect').checked = !!d.auto_reconnect;
+    $('#f-login').checked = !!d.mount_at_login;
+    $('#f-pathstyle').checked = !!d.path_style;
+    $('#f-readonly').checked = !!d.read_only;
     $('#add-modal').classList.add('open');
   }
 
   function syncProviderDefaults() {
+    if (editingId) return;
     const p = state.providers.find((x) => x.id === $('#f-provider').value);
     if (!p) return;
     $('#f-endpoint').value = p.default_endpoint;
     $('#f-label').value = p.name;
-    $('#f-id').value = p.id;
+    $('#f-id').value = uniqueDriveId(p.id);
+    $('#f-bucket').value = '';
+    $('#f-user').value = '';
+    $('#f-proxy').value = '';
+    $('#f-bw').value = '0';
+    $('#f-cache').value = '1024';
     $('#f-pathstyle').checked = ['minio', 'ceph', 'garage'].includes(p.id);
+    $('#f-logo').checked = true;
+    $('#f-reconnect').checked = true;
+    $('#f-login').checked = false;
+    $('#f-readonly').checked = false;
   }
 
   $('#f-provider').addEventListener('change', syncProviderDefaults);
@@ -1291,14 +1362,17 @@ mountlet icon export</div>
       path_style: String($('#f-pathstyle').checked),
       read_only: String($('#f-readonly').checked),
     });
-    const r = await api('/api/drives', {
+    const endpoint = editingId ? '/api/drives/update' : '/api/drives';
+    const r = await api(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: payload.toString(),
     });
     if (r.ok) {
+      const wasEdit = !!editingId;
+      editingId = null;
       $('#add-modal').classList.remove('open');
-      toast('Added drive ' + r.drive.id + ' -> ' + r.drive.drive_letter + ':');
+      toast((wasEdit ? 'Updated drive ' : 'Added drive ') + r.drive.id + ' -> ' + r.drive.drive_letter + ':');
       await refreshAll();
       switchTab('drives');
     } else {

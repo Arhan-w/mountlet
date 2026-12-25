@@ -6,7 +6,7 @@ use mountlet_core::doctor::run_doctor;
 use mountlet_core::icon::{apply_drive_icon, clear_drive_icon, encode_ico, encode_png, ensure_logo_assets, LOGO_SVG};
 use mountlet_core::mount::build_mount_plan;
 use mountlet_core::providers::filter_providers;
-use mountlet_core::store::{add_drive, get_drive, load_drives, remove_drive, save_drives};
+use mountlet_core::store::{add_drive, get_drive, load_drives, remove_drive, save_drives, update_drive};
 use mountlet_core::{json_escape, Error, Result};
 use std::collections::HashMap;
 use std::io::{Read, Write};
@@ -110,6 +110,7 @@ fn handle_client(mut stream: TcpStream) -> Result<()> {
             Err(e) => respond_error(&mut stream, "500 Internal Server Error", &e.to_string()),
         },
         ("POST", "/api/drives") => handle_add_drive(&mut stream, &params),
+        ("POST", "/api/drives/update") => handle_update_drive(&mut stream, &params),
         ("POST", "/api/drives/remove") => {
             let Some(id) = params.get("id") else {
                 return respond_error(&mut stream, "400 Bad Request", "missing id");
@@ -242,7 +243,7 @@ fn handle_client(mut stream: TcpStream) -> Result<()> {
     }
 }
 
-fn handle_add_drive(stream: &mut TcpStream, params: &HashMap<String, String>) -> Result<()> {
+fn build_drive_from_params(params: &HashMap<String, String>) -> Result<DriveConfig> {
     let provider_id = params.get("provider_id").cloned().unwrap_or_default();
     let letter = params.get("drive_letter").cloned().unwrap_or_else(|| "G".into());
     let id = params
@@ -256,10 +257,7 @@ fn handle_add_drive(stream: &mut TcpStream, params: &HashMap<String, String>) ->
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| id.clone());
 
-    let mut cfg = match DriveConfig::new(id, label, provider_id, letter) {
-        Ok(c) => c,
-        Err(e) => return respond_error(stream, "400 Bad Request", &e.to_string()),
-    };
+    let mut cfg = DriveConfig::new(id, label, provider_id, letter)?;
 
     if let Some(k) = params.get("kind").filter(|s| !s.is_empty()) {
         if let Ok(kind) = DriveKind::parse(k) {
@@ -308,7 +306,14 @@ fn handle_add_drive(stream: &mut TcpStream, params: &HashMap<String, String>) ->
     if let Some(v) = params.get("cache_max_mb") {
         cfg.cache_max_mb = v.parse().unwrap_or(1024);
     }
+    Ok(cfg)
+}
 
+fn handle_add_drive(stream: &mut TcpStream, params: &HashMap<String, String>) -> Result<()> {
+    let cfg = match build_drive_from_params(params) {
+        Ok(c) => c,
+        Err(e) => return respond_error(stream, "400 Bad Request", &e.to_string()),
+    };
     match add_drive(cfg.clone()) {
         Ok(()) => {
             if cfg.logo_on_drive {
@@ -319,6 +324,29 @@ fn handle_add_drive(stream: &mut TcpStream, params: &HashMap<String, String>) ->
             respond_json(stream, "201 Created", &format!("{{\"ok\":true,\"drive\":{}}}", cfg.to_json()))
         }
         Err(e) => respond_error(stream, "400 Bad Request", &e.to_string()),
+    }
+}
+
+fn handle_update_drive(stream: &mut TcpStream, params: &HashMap<String, String>) -> Result<()> {
+    let cfg = match build_drive_from_params(params) {
+        Ok(c) => c,
+        Err(e) => return respond_error(stream, "400 Bad Request", &e.to_string()),
+    };
+    match update_drive(cfg.clone()) {
+        Ok(prev) => {
+            if prev.drive_letter != cfg.drive_letter || !cfg.logo_on_drive {
+                let _ = clear_drive_icon(&prev.drive_letter);
+            }
+            if cfg.logo_on_drive {
+                if let Ok(assets) = ensure_logo_assets() {
+                    let _ = apply_drive_icon(&cfg.drive_letter, &cfg.label, &assets.ico);
+                }
+            } else {
+                let _ = clear_drive_icon(&cfg.drive_letter);
+            }
+            respond_json(stream, "200 OK", &format!("{{\"ok\":true,\"drive\":{}}}", cfg.to_json()))
+        }
+        Err(e) => respond_error(stream, "404 Not Found", &e.to_string()),
     }
 }
 

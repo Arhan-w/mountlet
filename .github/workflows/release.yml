@@ -23,15 +23,19 @@ jobs:
       - name: Package Windows release
         shell: pwsh
         run: |
+          $tag = if ($env:GITHUB_REF_NAME -like 'v*') { $env:GITHUB_REF_NAME } else { "v1.0.0" }
           New-Item -ItemType Directory -Force -Path dist/win | Out-Null
+          Copy-Item target/release/mountlet.exe dist/mountlet.exe
           Copy-Item target/release/mountlet.exe dist/win/
           Copy-Item README.md, LICENSE-MIT, CHANGELOG.md dist/win/
           & target/release/mountlet.exe icon export dist/win/icons
-          Compress-Archive -Path dist/win/* -DestinationPath dist/mountlet-windows-x86_64.zip -Force
-      - uses: actions/upload-artifact@v4
+          Compress-Archive -Path dist/win/* -DestinationPath "dist/mountlet-$tag-windows-x86_64.zip" -Force
+      - uses: actions/upload-artifact@v7
         with:
-          name: mountlet-windows-x86_64
-          path: dist/mountlet-windows-x86_64.zip
+          name: mountlet-windows
+          path: |
+            dist/mountlet.exe
+            dist/mountlet-*-windows-x86_64.zip
 
   test-linux:
     runs-on: ubuntu-latest
@@ -43,14 +47,16 @@ jobs:
         run: cargo build --release --bin mountlet
       - name: Package Linux release
         run: |
+          TAG="${GITHUB_REF_NAME}"
+          case "$TAG" in v*) ;; *) TAG="v1.0.0" ;; esac
           mkdir -p dist/linux
           cp target/release/mountlet README.md LICENSE-MIT CHANGELOG.md dist/linux/
           ./target/release/mountlet icon export dist/linux/icons
-          tar -czf dist/mountlet-linux-x86_64.tar.gz -C dist/linux .
-      - uses: actions/upload-artifact@v4
+          tar -czf "dist/mountlet-${TAG}-linux-x86_64.tar.gz" -C dist/linux .
+      - uses: actions/upload-artifact@v7
         with:
-          name: mountlet-linux-x86_64
-          path: dist/mountlet-linux-x86_64.tar.gz
+          name: mountlet-linux
+          path: dist/mountlet-*-linux-x86_64.tar.gz
 
   release-macos:
     runs-on: macos-latest
@@ -60,24 +66,35 @@ jobs:
       - uses: actions/checkout@v7
       - name: Test workspace
         run: cargo test --workspace
-      - name: Build release binary
-        run: cargo build --release --bin mountlet
-      - name: Package macOS .app bundle
+      - name: Add Intel macOS target
+        run: rustup target add x86_64-apple-darwin
+      - name: Build arm64 & x86_64 release binaries
         run: |
-          mkdir -p dist/mac/mountlet.app/Contents/MacOS dist/mac/mountlet.app/Contents/Resources dist/mac/icons
-          cp target/release/mountlet dist/mac/mountlet.app/Contents/MacOS/mountlet
-          cp target/release/mountlet dist/mac/mountlet
-          ./target/release/mountlet icon export dist/mac/icons
-          cp dist/mac/icons/mountlet.icns dist/mac/mountlet.app/Contents/Resources/mountlet.icns
-          cp dist/mac/icons/Info.plist dist/mac/mountlet.app/Contents/Info.plist
-          printf '#!/bin/sh\nDIR="$(cd "$(dirname "$0")" && pwd)"\nexec "$DIR/mountlet" app\n' > dist/mac/mountlet.app/Contents/MacOS/mountlet-launcher
-          chmod +x dist/mac/mountlet.app/Contents/MacOS/mountlet-launcher dist/mac/mountlet.app/Contents/MacOS/mountlet dist/mac/mountlet
-          cp README.md LICENSE-MIT CHANGELOG.md dist/mac/
-          tar -czf dist/mountlet-macos-arm64.tar.gz -C dist/mac .
-      - uses: actions/upload-artifact@v4
+          cargo build --release --bin mountlet
+          cargo build --release --bin mountlet --target x86_64-apple-darwin
+      - name: Package macOS .app bundles (arm64 & x86_64)
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          case "$TAG" in v*) ;; *) TAG="v1.0.0" ;; esac
+          for PAIR in "arm64:target/release/mountlet" "x86_64:target/x86_64-apple-darwin/release/mountlet"; do
+            ARCH="${PAIR%%:*}"
+            BIN="${PAIR##*:}"
+            OUT="dist/mac-${ARCH}"
+            mkdir -p "${OUT}/mountlet.app/Contents/MacOS" "${OUT}/mountlet.app/Contents/Resources" "${OUT}/icons"
+            cp "${BIN}" "${OUT}/mountlet.app/Contents/MacOS/mountlet"
+            cp "${BIN}" "${OUT}/mountlet"
+            ./target/release/mountlet icon export "${OUT}/icons"
+            cp "${OUT}/icons/mountlet.icns" "${OUT}/mountlet.app/Contents/Resources/mountlet.icns"
+            cp "${OUT}/icons/Info.plist" "${OUT}/mountlet.app/Contents/Info.plist"
+            printf '#!/bin/sh\nDIR="$(cd "$(dirname "$0")" && pwd)"\nexec "$DIR/mountlet" app\n' > "${OUT}/mountlet.app/Contents/MacOS/mountlet-launcher"
+            chmod +x "${OUT}/mountlet.app/Contents/MacOS/mountlet-launcher" "${OUT}/mountlet.app/Contents/MacOS/mountlet" "${OUT}/mountlet"
+            cp README.md LICENSE-MIT CHANGELOG.md "${OUT}/"
+            tar -czf "dist/mountlet-${TAG}-macos-${ARCH}.tar.gz" -C "${OUT}" .
+          done
+      - uses: actions/upload-artifact@v7
         with:
-          name: mountlet-macos-arm64
-          path: dist/mountlet-macos-arm64.tar.gz
+          name: mountlet-macos
+          path: dist/mountlet-*-macos-*.tar.gz
 
   publish-release:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -85,14 +102,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: artifacts
-      - name: Collect release files
+      - name: Collect release files & generate checksums
         run: |
           mkdir -p release-files
-          find artifacts -type f \( -name '*.zip' -o -name '*.tar.gz' \) -exec cp {} release-files/ \;
-          ls -lh release-files
+          find artifacts -type f \( -name '*.exe' -o -name '*.zip' -o -name '*.tar.gz' \) -exec cp {} release-files/ \;
+          if [ -f assets/demo.mp4 ]; then cp assets/demo.mp4 release-files/demo.mp4; fi
+          cd release-files
+          sha256sum * > SHA256SUMS.txt
+          ls -lh
       - uses: softprops/action-gh-release@v3
         with:
           generate_release_notes: true

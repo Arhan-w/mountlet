@@ -61,9 +61,12 @@ Grab the latest prebuilt release from [Releases](https://github.com/Arhan-w/moun
 
 | Platform | Package | Included |
 | :--- | :--- | :--- |
-| **Windows (x64)** | `mountlet-v0.1.0-windows-x86_64.zip` | `mountlet.exe` + `mountlet.ico` + `autorun.inf` |
-| **Linux (x64)** | `mountlet-v0.1.0-linux-x86_64.tar.gz` | `mountlet` + `mountlet.png` + `mountlet.desktop` |
-| **macOS (arm64)** | `mountlet-v0.1.0-macos-arm64.tar.gz` | `mountlet.app` bundle (`mountlet.icns` + launcher) + `mountlet` CLI |
+| **Windows (x64 standalone)** | `mountlet.exe` | Single zero-dependency Windows executable (~490 KiB) |
+| **Windows (x64 bundle)** | `mountlet-v1.0.0-windows-x86_64.zip` | `mountlet.exe` + `icons/` (`.ico`, `.png`, `.icns`, `.svg`, `autorun.inf`) |
+| **Linux (x64)** | `mountlet-v1.0.0-linux-x86_64.tar.gz` | `mountlet` + `icons/` (`mountlet.png`, `mountlet.desktop`) |
+| **macOS (Apple Silicon arm64)** | `mountlet-v1.0.0-macos-arm64.tar.gz` | `mountlet.app` bundle (`mountlet.icns` + launcher) + `mountlet` CLI |
+| **macOS (Intel x86_64)** | `mountlet-v1.0.0-macos-x86_64.tar.gz` | `mountlet.app` bundle (`mountlet.icns` + launcher) + `mountlet` CLI |
+| **Checksums** | `SHA256SUMS.txt` | SHA-256 verification checksums for all downloads |
 
 Or build from source in seconds with zero crate downloads:
 
