@@ -19,8 +19,29 @@
 ---
 
 <p align="center">
-  <img src="assets/overview.png" width="900" alt="mountlet Control Center Overview" />
+  <img src="assets/demo.gif" width="900" alt="mountlet Control Center walkthrough" />
 </p>
+<p align="center">
+  <sub>Prefer HD? Watch or download <a href="assets/demo.mp4"><strong>demo.mp4</strong></a> (1280×760 H.264, ~20s).</sub>
+</p>
+
+## Screenshots
+
+| Overview (Light) | Overview (Dark) |
+| :---: | :---: |
+| ![Overview Light](assets/overview.png) | ![Overview Dark](assets/overview-dark.png) |
+
+| Drives with mountlet Logo (Light) | Drives with mountlet Logo (Dark) |
+| :---: | :---: |
+| ![Drives Light](assets/drives.png) | ![Drives Dark](assets/drives-dark.png) |
+
+| All 47 Free Providers | Add Cloud Drive Sheet |
+| :---: | :---: |
+| ![Providers](assets/providers.png) | ![Add Cloud Drive](assets/add-drive.png) |
+
+| Settings & Drive Logo Assets |
+| :---: |
+| ![Settings](assets/settings.png) |
 
 ## Why mountlet?
 
