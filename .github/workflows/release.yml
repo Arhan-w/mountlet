@@ -1,0 +1,99 @@
+name: Build & Release mountlet
+
+on:
+  push:
+    branches: ["main"]
+    tags: ["v*"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Test workspace
+        run: cargo test --workspace
+      - name: Build release binary
+        run: cargo build --release --bin mountlet
+      - name: Package Windows release
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/win | Out-Null
+          Copy-Item target/release/mountlet.exe dist/win/
+          Copy-Item README.md, LICENSE-MIT, CHANGELOG.md dist/win/
+          & target/release/mountlet.exe icon export dist/win/icons
+          Compress-Archive -Path dist/win/* -DestinationPath dist/mountlet-windows-x86_64.zip -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mountlet-windows-x86_64
+          path: dist/mountlet-windows-x86_64.zip
+
+  test-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Test workspace
+        run: cargo test --workspace
+      - name: Build release binary
+        run: cargo build --release --bin mountlet
+      - name: Package Linux release
+        run: |
+          mkdir -p dist/linux
+          cp target/release/mountlet README.md LICENSE-MIT CHANGELOG.md dist/linux/
+          ./target/release/mountlet icon export dist/linux/icons
+          tar -czf dist/mountlet-linux-x86_64.tar.gz -C dist/linux .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mountlet-linux-x86_64
+          path: dist/mountlet-linux-x86_64.tar.gz
+
+  release-macos:
+    runs-on: macos-latest
+    continue-on-error: true
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Test workspace
+        run: cargo test --workspace
+      - name: Build release binary
+        run: cargo build --release --bin mountlet
+      - name: Package macOS .app bundle
+        run: |
+          mkdir -p dist/mac/mountlet.app/Contents/MacOS dist/mac/mountlet.app/Contents/Resources dist/mac/icons
+          cp target/release/mountlet dist/mac/mountlet.app/Contents/MacOS/mountlet
+          cp target/release/mountlet dist/mac/mountlet
+          ./target/release/mountlet icon export dist/mac/icons
+          cp dist/mac/icons/mountlet.icns dist/mac/mountlet.app/Contents/Resources/mountlet.icns
+          cp dist/mac/icons/Info.plist dist/mac/mountlet.app/Contents/Info.plist
+          printf '#!/bin/sh\nDIR="$(cd "$(dirname "$0")" && pwd)"\nexec "$DIR/mountlet" app\n' > dist/mac/mountlet.app/Contents/MacOS/mountlet-launcher
+          chmod +x dist/mac/mountlet.app/Contents/MacOS/mountlet-launcher dist/mac/mountlet.app/Contents/MacOS/mountlet dist/mac/mountlet
+          cp README.md LICENSE-MIT CHANGELOG.md dist/mac/
+          tar -czf dist/mountlet-macos-arm64.tar.gz -C dist/mac .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mountlet-macos-arm64
+          path: dist/mountlet-macos-arm64.tar.gz
+
+  publish-release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test-windows, test-linux, release-macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Collect release files
+        run: |
+          mkdir -p release-files
+          find artifacts -type f \( -name '*.zip' -o -name '*.tar.gz' \) -exec cp {} release-files/ \;
+          ls -lh release-files
+      - uses: softprops/action-gh-release@v3
+        with:
+          generate_release_notes: true
+          files: release-files/*

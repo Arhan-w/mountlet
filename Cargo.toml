@@ -1,0 +1,25 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/mountlet-core",
+    "crates/mountlet",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+license = "MIT"
+authors = ["Arhan"]
+repository = "https://github.com/Arhan-w/mountlet"
+homepage = "https://github.com/Arhan-w/mountlet"
+description = "Free, open-source RaiDrive alternative in pure Rust — mount 47 cloud & object storage providers with zero subscriptions."
+keywords = ["cloud-storage", "webdav", "s3", "winfsp", "mount"]
+categories = ["command-line-utilities", "filesystem", "network-programming"]
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

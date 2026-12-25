@@ -1,0 +1,16 @@
+[package]
+name = "mountlet"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Free, open-source cloud storage drive mounter CLI & Apple HIG Control Center."
+
+[[bin]]
+name = "mountlet"
+path = "src/main.rs"
+
+[dependencies]
+mountlet-core = { path = "../mountlet-core" }

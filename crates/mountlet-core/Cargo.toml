@@ -1,0 +1,11 @@
+[package]
+name = "mountlet-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Zero-dependency core engine, 47-provider registry, WebDAV/FTP/S3 clients, and mount planner for mountlet."
+
+[dependencies]
