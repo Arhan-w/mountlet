@@ -13,7 +13,7 @@ license = "MIT"
 authors = ["Arhan"]
 repository = "https://github.com/Arhan-w/mountlet"
 homepage = "https://github.com/Arhan-w/mountlet"
-description = "Free, open-source RaiDrive alternative in pure Rust — mount 47 cloud & object storage providers with zero subscriptions."
+description = "Mount 47 cloud & object storage providers as local drives in pure Rust — zero subscriptions."
 keywords = ["cloud-storage", "webdav", "s3", "winfsp", "mount"]
 categories = ["command-line-utilities", "filesystem", "network-programming"]
 

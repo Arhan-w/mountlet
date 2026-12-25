@@ -1,4 +1,4 @@
-//! Drive configuration exposing ALL RaiDrive features free — no subscription.
+//! Drive configuration exposing all mount features free — no subscription.
 
 use crate::providers::find_provider;
 use crate::{json_escape, Error, Result};

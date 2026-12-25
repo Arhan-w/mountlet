@@ -1,4 +1,4 @@
-//! **mountlet** — Free, open-source RaiDrive alternative in pure Rust.
+//! **mountlet** — Mount cloud & object storage as local drives in pure Rust.
 //!
 //! All 47 cloud, enterprise, S3-compatible & protocol providers unlocked free,
 //! unlimited mounts, writable drives, custom Explorer/Finder logo on drives,

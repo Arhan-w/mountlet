@@ -1,5 +1,5 @@
-//! Core engine for **mountlet** — a free, open-source, zero-subscription
-//! RaiDrive alternative written in pure Rust.
+//! Core engine for **mountlet** — mount cloud & object storage as local drives
+//! in pure Rust, free and open source.
 
 pub mod config;
 pub mod doctor;

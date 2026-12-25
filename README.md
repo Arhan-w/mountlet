@@ -5,7 +5,7 @@
 <h1 align="center">mountlet</h1>
 
 <p align="center">
-  <strong>Free, open-source RaiDrive alternative in pure Rust.</strong><br/>
+  <strong>Mount cloud &amp; object storage as local drives in pure Rust.</strong><br/>
   Zero external crates · Zero bloat · All 47 providers · Unlimited writable mounts · Custom logo on drives
 </p>
 

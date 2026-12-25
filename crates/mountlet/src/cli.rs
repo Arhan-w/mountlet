@@ -14,7 +14,7 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub fn print_help() {
     println!(
         "\
-mountlet {VERSION} — Free, open-source RaiDrive alternative (47 providers, zero subscriptions)
+mountlet {VERSION} — Mount cloud & object storage as local drives (47 providers, free)
 
 USAGE:
   mountlet [command] [options]
@@ -40,7 +40,7 @@ COMMANDS:
   version                        Print version
   help                           Show this help message
 
-ADD OPTIONS (all RaiDrive Pro features unlocked free):
+ADD OPTIONS (all features unlocked free):
   --label <name>                 Custom volume label shown in Explorer/Finder
   --kind <network|usb|local>     Drive appearance (default: network)
   --endpoint <url>               Custom server/S3 endpoint
