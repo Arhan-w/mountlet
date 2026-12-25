@@ -55,17 +55,18 @@ Popular cloud-drive mounters lock enterprise suites, writable mounts, unlimited 
 
 ---
 
-## Downloads (Windows, macOS, Linux)
+## Downloads (Windows, macOS, Linux, Android)
 
 Grab the latest prebuilt release from [Releases](https://github.com/Arhan-w/mountlet/releases):
 
 | Platform | Package | Included |
 | :--- | :--- | :--- |
-| **Windows (x64 standalone)** | `mountlet.exe` | Single zero-dependency Windows executable (~490 KiB) |
-| **Windows (x64 bundle)** | `mountlet-v1.0.0-windows-x86_64.zip` | `mountlet.exe` + `icons/` (`.ico`, `.png`, `.icns`, `.svg`, `autorun.inf`) |
-| **Linux (x64)** | `mountlet-v1.0.0-linux-x86_64.tar.gz` | `mountlet` + `icons/` (`mountlet.png`, `mountlet.desktop`) |
-| **macOS (Apple Silicon arm64)** | `mountlet-v1.0.0-macos-arm64.tar.gz` | `mountlet.app` bundle (`mountlet.icns` + launcher) + `mountlet` CLI |
-| **macOS (Intel x86_64)** | `mountlet-v1.0.0-macos-x86_64.tar.gz` | `mountlet.app` bundle (`mountlet.icns` + launcher) + `mountlet` CLI |
+| **Windows (x64 standalone)** | `mountlet.exe` | Single zero-dependency Windows executable (~400 KiB) |
+| **Windows (x64 bundle)** | `mountlet-v2.0.0-windows-x86_64.zip` | `mountlet.exe` + `icons/` (`.ico`, `.png`, `.icns`, `.svg`, `autorun.inf`) |
+| **Linux (x64)** | `mountlet-v2.0.0-linux-x86_64.tar.gz` | `mountlet` + `icons/` (`mountlet.png`, `mountlet.desktop`) |
+| **macOS (Apple Silicon arm64)** | `mountlet-v2.0.0-macos-arm64.tar.gz` | `mountlet.app` bundle (`mountlet.icns` + launcher) + `mountlet` CLI |
+| **macOS (Intel x86_64)** | `mountlet-v2.0.0-macos-x86_64.tar.gz` | `mountlet.app` bundle (`mountlet.icns` + launcher) + `mountlet` CLI |
+| **Android (APK)** | `mountlet-v2.0.0-android.apk` | Native Kotlin app w/ 47 providers, WebDAV browser & SAF Files mount |
 | **Checksums** | `SHA256SUMS.txt` | SHA-256 verification checksums for all downloads |
 
 Or build from source in seconds with zero crate downloads:
@@ -126,6 +127,14 @@ mountlet icon export ./icons
 - **All 47 providers**: install [`rclone`](https://rclone.org/) (`winget install Rclone.Rclone` / `brew install rclone` / `apt install rclone`) so `mountlet mount` can mount OAuth2, E2EE, and S3 drives as real writable disks with VFS caching and bandwidth caps.
 
 ---
+
+## Android Companion (`android/`)
+
+`mountlet-v2.0.0-android.apk` brings the same zero-subscription cloud storage workflow to Android:
+- **All 47 free providers** with real-time search & category chips.
+- **Native Storage Access Framework (`DocumentsProvider`)** — configured drives appear right inside Android's system **Files** app with the `mountlet` logo.
+- **Built-in WebDAV File Browser** (`PROPFIND` / `OPTIONS` / `GET` with Basic Auth) for Nextcloud, pCloud, Box, Yandex Disk, Mail.ru, Koofr, OpenDrive, DirectCloud, and SAS LSAF.
+- Automatic system **Light / Dark** theme matching the desktop Apple HIG palette.
 
 ## Drive Logo Attachment
 

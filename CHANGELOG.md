@@ -1,21 +1,27 @@
 # Changelog
 
+## v2.0.0 — Desktop Mount Daemon & Android App
+
+### Desktop (Windows, macOS, Linux)
+- **Live detached background mount daemon** (`mountlet-core::daemon`): spawns `rclone mount` hidden (`CREATE_NO_WINDOW`) on Windows, tracks real OS PIDs in `mounts.toml`, checks live process state for accurate `● Mounted (PID ...)` badges, and kills only that drive's PID on `Unmount`.
+- **One-click Sign In & rclone setup**: `mountlet auth <id>` / UI **Sign In** button launches interactive `rclone config create` (browser OAuth2 or S3/WebDAV/FTP keys); `mountlet install-rclone` / Overview **Install rclone** banner runs `winget install Rclone.Rclone` on Windows or prints exact `brew`/`apt` commands.
+- **Mount All / Unmount All** buttons & API routes (`POST /api/drives/mount-all`, `POST /api/drives/unmount-all`) plus `mountlet status`.
+- Clean standalone wording across CLI help, Cargo metadata, README, and docs.
+
+### Android (`mountlet-v2.0.0-android.apk`)
+- Native zero-bloat Kotlin app (`io.github.arhanw.mountlet`) matching the desktop Light/Dark Apple HIG palette and adaptive **mountlet** logo icon.
+- **All 47 free providers** with live search & category chips.
+- **Real Storage Access Framework (`MountletDocumentsProvider`)** exposing cloud drives directly inside Android's system **Files** app and document pickers.
+- **Built-in WebDAV File Browser** (`PROPFIND`/`OPTIONS`/`GET` with Basic Auth) for Nextcloud, pCloud, Box, Yandex Disk, Mail.ru, Koofr, OpenDrive, DirectCloud, and SAS LSAF.
+- Unlimited persistent drives with Add / Edit / Test / Remove dialogs.
+
 ## v1.0.0 — General Availability Release
 
-- **Edit saved drives directly in the Control Center** (`Edit` button + `POST /api/drives/update` + `store::update_drive`) — change volume label, drive letter, drive kind, endpoint, bucket, region, bandwidth cap, VFS cache, proxy, read-only, or logo toggle with automatic Windows Explorer `DriveIcons` migration & cleanup.
-- **Smart auto-unique Drive ID & next free drive letter** when adding multiple drives for the same cloud provider.
-- **Cross-platform release matrix expanded**:
-  - Standalone **`mountlet.exe`** + **`mountlet-v1.0.0-windows-x86_64.zip`**
-  - **`mountlet-v1.0.0-linux-x86_64.tar.gz`** (`mountlet` + `.png` + `.desktop`)
-  - **`mountlet-v1.0.0-macos-arm64.tar.gz`** (Apple Silicon `mountlet.app` bundle + CLI)
-  - **`mountlet-v1.0.0-macos-x86_64.tar.gz`** (Intel Mac `mountlet.app` bundle + CLI)
-  - **`SHA256SUMS.txt`** verification checksums & **`demo.mp4`** walkthrough video
-- Upgraded GitHub Actions to Node 24–native `actions/checkout@v7`, `actions/upload-artifact@v7`, `actions/download-artifact@v7`, and `softprops/action-gh-release@v3`.
+- Live drive editing (`Edit` button + `POST /api/drives/update` + `store::update_drive`) with automatic Explorer `DriveIcons` migration & cleanup.
+- Smart auto-unique Drive ID & next free drive letter defaults.
+- Standalone `mountlet.exe`, Windows ZIP, Linux `.tar.gz`, Apple Silicon & Intel macOS `.app` bundles, `demo.mp4`, and `SHA256SUMS.txt`.
 
 ## v0.1.0 — Initial Public Release
 
 - Pure Rust, zero external crate dependencies (`mountlet-core` + `mountlet`).
-- All **47 providers** unlocked free with zero subscriptions or Pro paywalls (Personal Cloud, Enterprise & Suite, S3 & Object Storage, Protocols & NAS, including SAS LSAF).
-- **Drive logo icon engine**: pure-Rust SDF renderer encoding real Windows `.ico` (16/32/48/256px), Linux `.png` (256px), macOS `.icns` (`ic07`/`ic08`), and vector `.svg` — plus automatic user-scoped Windows Explorer `DriveIcons` attachment & cleanup.
-- Zero-bloat **Apple HIG Control Center** UI (`mountlet app` / `mountlet serve`) with automatic system Light/Dark mode, reduced-motion/transparency support, live 47-provider search, category filter, Drive management, Mount/Unmount/Test/Copy Command, and Logo toggle.
-- Native HTTP WebDAV `OPTIONS`/`PROPFIND` XML parser, RFC 959 FTP banner probe, S3 endpoint resolver, Windows `net use` WebDAV runner, and `rclone mount` + WinFsp/FUSE/macFUSE command planner.
+- All **47 providers** unlocked free, pure-Rust SDF logo generator (`.ico`, `.png`, `.icns`, `.svg`), Windows `DriveIcons` attachment, and Apple HIG Control Center UI.

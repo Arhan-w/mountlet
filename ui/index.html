@@ -798,10 +798,12 @@
         <img src="/logo.svg" alt="mountlet drive logo">
         <div class="hero-text">
           <h2>All 47 providers · Unlimited mounts · Read/Write free</h2>
-          <p>Windows, macOS, and Linux — custom mountlet logo icon automatically attached to mounted drives.</p>
+          <p>Windows, macOS, Linux &amp; Android — custom mountlet logo icon automatically attached to mounted drives.</p>
         </div>
-        <span class="pill pill-green"><span class="dot dot-green"></span>No Subscription</span>
+        <span class="pill pill-green"><span class="dot dot-green"></span>v2.0 · Free</span>
       </div>
+
+      <div id="install-banner"></div>
 
       <div class="grid-stats">
         <div class="stat-card">
@@ -840,9 +842,13 @@
       <div class="page-header">
         <div>
           <h1 class="page-title">Drives</h1>
-          <p class="page-subtitle">Manage mounted cloud drives, drive icons, cache limits, and commands.</p>
+          <p class="page-subtitle">Manage mounted cloud drives, sign-in, drive icons, cache limits, and commands.</p>
         </div>
-        <button class="btn btn-primary" id="btn-open-add-2">Add Drive</button>
+        <div style="display:flex;flex-wrap:wrap;gap:8px">
+          <button class="btn btn-secondary" id="btn-mount-all">Mount All</button>
+          <button class="btn btn-secondary" id="btn-unmount-all">Unmount All</button>
+          <button class="btn btn-primary" id="btn-open-add-2">Add Drive</button>
+        </div>
       </div>
       <div id="drives-container"></div>
     </section>
@@ -1102,6 +1108,24 @@ mountlet icon export</div>
     $('#stat-rclone').textContent = d.rclone ? 'Ready' : 'Optional';
     $('#stat-rclone-note').textContent = d.rclone ? 'All 47 providers mountable' : 'Install for OAuth2 / S3 mounts';
 
+    const banner = $('#install-banner');
+    if (!d.rclone) {
+      banner.innerHTML = `<div class="card" style="display:flex;flex-wrap:wrap;align-items:center;gap:14px;justify-content:space-between">
+        <div style="flex:1;min-width:240px">
+          <div style="font-weight:700;margin-bottom:2px">Unlock one-click mounting for all 47 providers</div>
+          <div style="font-size:13px;color:var(--label-2)">${vfsOk ? vfsName + ' is already installed!' : 'Install ' + vfsName + ' +'} Install free open-source <code>rclone</code> to mount Google Drive, OneDrive, Dropbox, MEGA, S3, and R2 as real local drive letters.</div>
+        </div>
+        <button class="btn btn-primary btn-sm" id="btn-install-rclone">Install rclone</button>
+      </div>`;
+      const ib = $('#btn-install-rclone');
+      if (ib) ib.addEventListener('click', async () => {
+        const r = await api('/api/rclone/install', { method: 'POST' });
+        toast(r.message || 'Check terminal to finish install');
+      });
+    } else {
+      banner.innerHTML = '';
+    }
+
     const rows = [
       { title: 'Operating System', sub: d.os + ' / ' + d.arch, ok: true, label: 'Detected' },
       { title: vfsName + ' Virtual Filesystem', sub: vfsOk ? 'Kernel virtual drive driver active' : 'Install free ' + vfsName + ' to expose drive letters', ok: vfsOk, label: vfsOk ? 'Installed' : 'Missing' },
@@ -1153,8 +1177,13 @@ mountlet icon export</div>
           <div style="flex:1;min-width:0">
             <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
               <strong style="font-size:17px">${esc(d.label || d.id)}</strong>
-              <span class="pill pill-green"><span class="dot dot-green"></span>${d.read_only ? 'Read-Only' : 'Read/Write Free'}</span>
-              <span class="pill pill-blue"><span class="dot dot-blue"></span>${esc(d.kind)}</span>
+              ${d.mounted
+                ? `<span class="pill pill-green"><span class="dot dot-green"></span>Mounted${d.pid ? ' (PID ' + d.pid + ')' : ''}</span>`
+                : (d.signed_in
+                    ? '<span class="pill pill-blue"><span class="dot dot-blue"></span>Signed In</span>'
+                    : '<span class="pill pill-orange"><span class="dot dot-orange"></span>Not Signed In</span>')}
+              <span class="pill pill-green"><span class="dot dot-green"></span>${d.read_only ? 'Read-Only' : 'RW Free'}</span>
+              <span class="pill"><span class="dot dot-blue"></span>${esc(d.kind)}</span>
               ${d.logo_on_drive ? '<span class="pill"><span class="dot dot-blue"></span>Logo On</span>' : ''}
             </div>
             <div style="font-size:13px;color:var(--label-2);margin-top:4px">
@@ -1164,8 +1193,9 @@ mountlet icon export</div>
               Cache: ${d.cache_max_mb} MB / ${d.cache_ttl_secs}s · Speed: ${d.bandwidth_kbps > 0 ? d.bandwidth_kbps + ' KB/s' : 'Unlimited'}
             </div>
             <div class="drive-actions">
-              <button class="btn btn-primary btn-sm" data-act="mount" data-id="${esc(d.id)}">Mount</button>
+              <button class="btn btn-primary btn-sm" data-act="mount" data-id="${esc(d.id)}">${d.mounted ? 'Remount' : 'Mount'}</button>
               <button class="btn btn-secondary btn-sm" data-act="unmount" data-id="${esc(d.id)}">Unmount</button>
+              <button class="btn btn-secondary btn-sm" data-act="auth" data-id="${esc(d.id)}">Sign In</button>
               <button class="btn btn-secondary btn-sm" data-act="test" data-id="${esc(d.id)}">Test</button>
               <button class="btn btn-secondary btn-sm" data-act="copy" data-id="${esc(d.id)}">Copy Command</button>
               <button class="btn btn-secondary btn-sm" data-act="edit" data-id="${esc(d.id)}">Edit</button>
@@ -1186,9 +1216,15 @@ mountlet icon export</div>
     if (act === 'mount') {
       const r = await api('/api/drives/mount?id=' + encodeURIComponent(id), { method: 'POST' });
       toast(r.message || (r.ok ? 'Mounted!' : 'Mount failed'));
+      await refreshAll();
     } else if (act === 'unmount') {
       const r = await api('/api/drives/unmount?id=' + encodeURIComponent(id), { method: 'POST' });
       toast(r.message || (r.ok ? 'Unmounted' : 'Unmount failed'));
+      await refreshAll();
+    } else if (act === 'auth') {
+      const r = await api('/api/drives/auth?id=' + encodeURIComponent(id), { method: 'POST' });
+      toast(r.message || (r.ok ? 'Opened sign-in' : 'Sign-in failed'));
+      await refreshAll();
     } else if (act === 'test') {
       const r = await api('/api/drives/test?id=' + encodeURIComponent(id), { method: 'POST' });
       toast(r.message || (r.ok ? 'Reachable' : 'Failed'));
@@ -1336,6 +1372,16 @@ mountlet icon export</div>
   $('#f-provider').addEventListener('change', syncProviderDefaults);
   $('#btn-open-add').addEventListener('click', () => openAddModal());
   $('#btn-open-add-2').addEventListener('click', () => openAddModal());
+  $('#btn-mount-all').addEventListener('click', async () => {
+    const r = await api('/api/drives/mount-all', { method: 'POST' });
+    toast(r.message || 'Done');
+    await refreshAll();
+  });
+  $('#btn-unmount-all').addEventListener('click', async () => {
+    const r = await api('/api/drives/unmount-all', { method: 'POST' });
+    toast(r.message || 'Done');
+    await refreshAll();
+  });
   $('#btn-close-add').addEventListener('click', () => $('#add-modal').classList.remove('open'));
   $('#btn-cancel-add').addEventListener('click', () => $('#add-modal').classList.remove('open'));
   $('#add-modal').addEventListener('click', (e) => { if (e.target.id === 'add-modal') $('#add-modal').classList.remove('open'); });

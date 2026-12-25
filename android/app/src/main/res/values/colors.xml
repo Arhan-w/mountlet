@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ml_accent">#0071EC</color>
+    <color name="ml_accent_text">#0062CE</color>
+    <color name="ml_bg_grouped">#F2F2F7</color>
+    <color name="ml_bg_cell">#FFFFFF</color>
+    <color name="ml_fill_2">#1F787880</color>
+    <color name="ml_label">#000000</color>
+    <color name="ml_label_2">#BA3C3C43</color>
+    <color name="ml_separator">#383C3C43</color>
+    <color name="ml_green">#34C759</color>
+    <color name="ml_green_text">#176B2C</color>
+    <color name="ml_orange">#FF9500</color>
+    <color name="ml_orange_text">#8C4C00</color>
+    <color name="ml_red_fill">#DE332A</color>
+</resources>

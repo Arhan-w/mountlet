@@ -7,8 +7,12 @@
 mod cli;
 mod server;
 
-use cli::{execute_mount, execute_unmount, flag_value, has_flag, open_app_window, print_help, probe_drive, VERSION};
+use cli::{
+    execute_mount, execute_unmount, flag_value, has_flag, launch_auth, launch_install_rclone,
+    open_app_window, print_help, probe_drive, VERSION,
+};
 use mountlet_core::config::{DriveConfig, DriveKind};
+use mountlet_core::daemon::load_live_mounts;
 use mountlet_core::doctor::run_doctor;
 use mountlet_core::icon::{
     apply_drive_icon, autorun_inf, clear_drive_icon, encode_icns, encode_ico, encode_png,
@@ -266,6 +270,31 @@ fn run() -> Result<()> {
             println!("{msg}");
             if has_flag(rest, "--dry-run") {
                 println!("  {}", plan.unmount_command);
+            }
+            Ok(())
+        }
+        "auth" => {
+            let id = rest
+                .first()
+                .ok_or_else(|| Error::InvalidInput("usage: mountlet auth <id>".into()))?;
+            let cfg = get_drive(id)?;
+            let msg = launch_auth(&cfg)?;
+            println!("{msg}");
+            Ok(())
+        }
+        "install-rclone" => {
+            let msg = launch_install_rclone()?;
+            println!("{msg}");
+            Ok(())
+        }
+        "status" => {
+            let live = load_live_mounts();
+            if live.is_empty() {
+                println!("No background mounts currently running.");
+            } else {
+                for m in live {
+                    println!("  {}: {:<18} pid={:<7} backend={}", m.drive_letter, m.id, m.pid, m.backend);
+                }
             }
             Ok(())
         }

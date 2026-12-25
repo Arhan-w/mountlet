@@ -4,11 +4,11 @@ version = 3
 
 [[package]]
 name = "mountlet"
-version = "1.0.0"
+version = "2.0.0"
 dependencies = [
  "mountlet-core",
 ]
 
 [[package]]
 name = "mountlet-core"
-version = "1.0.0"
+version = "2.0.0"

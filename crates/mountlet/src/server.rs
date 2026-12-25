@@ -1,7 +1,8 @@
 //! Zero-dependency local HTTP Control Center server & REST API for **mountlet**.
 
-use crate::cli::{execute_mount, execute_unmount, probe_drive, VERSION};
+use crate::cli::{execute_mount, execute_unmount, launch_auth, launch_install_rclone, probe_drive, VERSION};
 use mountlet_core::config::{DriveConfig, DriveKind};
+use mountlet_core::daemon::{load_live_mounts, rclone_remote_exists};
 use mountlet_core::doctor::run_doctor;
 use mountlet_core::icon::{apply_drive_icon, clear_drive_icon, encode_ico, encode_png, ensure_logo_assets, LOGO_SVG};
 use mountlet_core::mount::build_mount_plan;
@@ -100,12 +101,89 @@ fn handle_client(mut stream: TcpStream) -> Result<()> {
         }
         ("GET", "/api/drives") => match load_drives() {
             Ok(drives) => {
+                let live = load_live_mounts();
+                let host = run_doctor();
                 let items = drives
                     .iter()
-                    .map(|d| d.to_json())
+                    .map(|d| {
+                        let m = live.iter().find(|x| x.id == d.id);
+                        let mounted = m.is_some();
+                        let pid = m.map(|x| x.pid).unwrap_or(0);
+                        let signed_in = host
+                            .rclone
+                            .as_deref()
+                            .map(|bin| rclone_remote_exists(bin, &d.id))
+                            .unwrap_or(false);
+                        let base = d.to_json();
+                        let trimmed = base.trim_end_matches('}');
+                        format!(
+                            "{trimmed},\"mounted\":{mounted},\"pid\":{pid},\"signed_in\":{signed_in}}}"
+                        )
+                    })
                     .collect::<Vec<_>>()
                     .join(",");
                 respond_json(&mut stream, "200 OK", &format!("{{\"drives\":[{items}]}}"))
+            }
+            Err(e) => respond_error(&mut stream, "500 Internal Server Error", &e.to_string()),
+        },
+        ("POST", "/api/drives/auth") => {
+            let Some(id) = params.get("id") else {
+                return respond_error(&mut stream, "400 Bad Request", "missing id");
+            };
+            match get_drive(id) {
+                Ok(cfg) => match launch_auth(&cfg) {
+                    Ok(msg) => respond_json(
+                        &mut stream,
+                        "200 OK",
+                        &format!("{{\"ok\":true,\"message\":\"{}\"}}", json_escape(&msg)),
+                    ),
+                    Err(e) => respond_json(
+                        &mut stream,
+                        "200 OK",
+                        &format!("{{\"ok\":false,\"message\":\"{}\"}}", json_escape(&e.to_string())),
+                    ),
+                },
+                Err(e) => respond_error(&mut stream, "404 Not Found", &e.to_string()),
+            }
+        }
+        ("POST", "/api/rclone/install") => match launch_install_rclone() {
+            Ok(msg) => respond_json(
+                &mut stream,
+                "200 OK",
+                &format!("{{\"ok\":true,\"message\":\"{}\"}}", json_escape(&msg)),
+            ),
+            Err(e) => respond_json(
+                &mut stream,
+                "200 OK",
+                &format!("{{\"ok\":false,\"message\":\"{}\"}}", json_escape(&e.to_string())),
+            ),
+        },
+        ("POST", "/api/drives/mount-all") => match load_drives() {
+            Ok(drives) => {
+                let mut ok_n = 0usize;
+                let mut fail_n = 0usize;
+                for d in &drives {
+                    if execute_mount(d, false).is_ok() { ok_n += 1; } else { fail_n += 1; }
+                }
+                respond_json(
+                    &mut stream,
+                    "200 OK",
+                    &format!("{{\"ok\":true,\"message\":\"Mounted {ok_n} drive(s), {fail_n} skipped/failed.\"}}"),
+                )
+            }
+            Err(e) => respond_error(&mut stream, "500 Internal Server Error", &e.to_string()),
+        },
+        ("POST", "/api/drives/unmount-all") => match load_drives() {
+            Ok(drives) => {
+                let mut n = 0usize;
+                for d in &drives {
+                    if execute_unmount(d, false).is_ok() { n += 1; }
+                }
+                respond_json(
+                    &mut stream,
+                    "200 OK",
+                    &format!("{{\"ok\":true,\"message\":\"Unmounted {n} drive(s).\"}}"),
+                )
             }
             Err(e) => respond_error(&mut stream, "500 Internal Server Error", &e.to_string()),
         },

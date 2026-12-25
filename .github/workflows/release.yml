@@ -23,7 +23,7 @@ jobs:
       - name: Package Windows release
         shell: pwsh
         run: |
-          $tag = if ($env:GITHUB_REF_NAME -like 'v*') { $env:GITHUB_REF_NAME } else { "v1.0.0" }
+          $tag = if ($env:GITHUB_REF_NAME -like 'v*') { $env:GITHUB_REF_NAME } else { "v2.0.0" }
           New-Item -ItemType Directory -Force -Path dist/win | Out-Null
           Copy-Item target/release/mountlet.exe dist/mountlet.exe
           Copy-Item target/release/mountlet.exe dist/win/
@@ -48,7 +48,7 @@ jobs:
       - name: Package Linux release
         run: |
           TAG="${GITHUB_REF_NAME}"
-          case "$TAG" in v*) ;; *) TAG="v1.0.0" ;; esac
+          case "$TAG" in v*) ;; *) TAG="v2.0.0" ;; esac
           mkdir -p dist/linux
           cp target/release/mountlet README.md LICENSE-MIT CHANGELOG.md dist/linux/
           ./target/release/mountlet icon export dist/linux/icons
@@ -75,7 +75,7 @@ jobs:
       - name: Package macOS .app bundles (arm64 & x86_64)
         run: |
           TAG="${GITHUB_REF_NAME}"
-          case "$TAG" in v*) ;; *) TAG="v1.0.0" ;; esac
+          case "$TAG" in v*) ;; *) TAG="v2.0.0" ;; esac
           for PAIR in "arm64:target/release/mountlet" "x86_64:target/x86_64-apple-darwin/release/mountlet"; do
             ARCH="${PAIR%%:*}"
             BIN="${PAIR##*:}"
@@ -96,9 +96,32 @@ jobs:
           name: mountlet-macos
           path: dist/mountlet-*-macos-*.tar.gz
 
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+      - name: Build Android APK (release)
+        working-directory: android
+        run: |
+          gradle assembleRelease --no-daemon --stacktrace
+          TAG="${GITHUB_REF_NAME}"
+          case "$TAG" in v*) ;; *) TAG="v2.0.0" ;; esac
+          cp app/build/outputs/apk/release/app-release.apk "../mountlet-${TAG}-android.apk"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mountlet-android
+          path: mountlet-*-android.apk
+
   publish-release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [test-windows, test-linux, release-macos]
+    needs: [test-windows, test-linux, release-macos, build-android]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -108,7 +131,7 @@ jobs:
       - name: Collect release files & generate checksums
         run: |
           mkdir -p release-files
-          find artifacts -type f \( -name '*.exe' -o -name '*.zip' -o -name '*.tar.gz' \) -exec cp {} release-files/ \;
+          find artifacts -type f \( -name '*.exe' -o -name '*.zip' -o -name '*.tar.gz' -o -name '*.apk' \) -exec cp {} release-files/ \;
           if [ -f assets/demo.mp4 ]; then cp assets/demo.mp4 release-files/demo.mp4; fi
           cd release-files
           sha256sum * > SHA256SUMS.txt

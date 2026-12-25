@@ -2,6 +2,7 @@
 //! in pure Rust, free and open source.
 
 pub mod config;
+pub mod daemon;
 pub mod doctor;
 pub mod ftp;
 pub mod icon;

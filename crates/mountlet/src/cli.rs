@@ -1,13 +1,14 @@
 //! CLI help, flag parsing helpers, and mount execution helpers for **mountlet**.
 
 use mountlet_core::config::DriveConfig;
+use mountlet_core::daemon::{find_live_mount, forget_mount, kill_pid, rclone_remote_exists, record_mount};
 use mountlet_core::doctor::{run_doctor, HostStatus};
 use mountlet_core::icon::{apply_drive_icon, clear_drive_icon, ensure_logo_assets};
 use mountlet_core::mount::{build_mount_plan, MountPlan};
 use mountlet_core::providers::{find_provider, Protocol};
 use mountlet_core::s3::resolve_endpoint;
 use mountlet_core::{ftp, webdav, Error, Result};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -32,8 +33,11 @@ COMMANDS:
   remove <id>                    Remove a saved drive and clear its Explorer icon
   test <id>                      Probe reachability (WebDAV HTTP, FTP banner, S3 URL)
   mount-cmd <id>                 Print the exact free mount/unmount command
-  mount <id> [--dry-run]         Mount drive (net use or rclone+WinFsp/FUSE) + attach logo
-  unmount <id> [--dry-run]       Unmount drive and clean up its drive icon override
+  mount <id> [--dry-run]         Mount drive detached (net use or rclone+WinFsp/FUSE) + logo
+  unmount <id> [--dry-run]       Unmount drive, stop its PID, and clear its drive icon
+  auth <id>                      Launch rclone OAuth/credential setup for this drive
+  install-rclone                 Install free rclone via winget (Windows) / brew (macOS)
+  status                         Show live mounted drive PIDs and Explorer icon state
   icon export [dir]              Export mountlet.ico, .png, .icns, .svg & desktop files
   icon apply <id>                Attach the mountlet logo to the drive's Windows letter
   icon clear <letter>            Remove the mountlet logo override from a drive letter
@@ -141,7 +145,8 @@ pub fn probe_drive(cfg: &DriveConfig) -> (bool, String) {
     }
 }
 
-/// Executes a real mount when the backend is ready, and attaches the mountlet logo icon.
+/// Executes a real detached mount when the backend is ready, tracks its PID,
+/// and attaches the mountlet logo icon.
 pub fn execute_mount(cfg: &DriveConfig, dry_run: bool) -> Result<(MountPlan, String)> {
     let host: HostStatus = run_doctor();
     let plan = build_mount_plan(cfg, &host);
@@ -157,6 +162,16 @@ pub fn execute_mount(cfg: &DriveConfig, dry_run: bool) -> Result<(MountPlan, Str
         ));
     }
 
+    if let Some(live) = find_live_mount(&cfg.id) {
+        return Ok((
+            plan,
+            format!(
+                "{} is already mounted (PID {}, {}:).",
+                cfg.id, live.pid, live.drive_letter
+            ),
+        ));
+    }
+
     let mut logo_note = String::new();
     if cfg.logo_on_drive {
         if let Ok(assets) = ensure_logo_assets() {
@@ -167,8 +182,36 @@ pub fn execute_mount(cfg: &DriveConfig, dry_run: bool) -> Result<(MountPlan, Str
         }
     }
 
+    // For rclone mounts, verify remote exists first and spawn detached!
+    if plan.backend.starts_with("rclone") {
+        let rclone_bin = host.rclone.as_deref().unwrap_or("rclone");
+        if !rclone_remote_exists(rclone_bin, &cfg.id) {
+            return Err(Error::Mount(format!(
+                "Remote '{}' is not signed in yet. Click 'Sign In' (or run 'mountlet auth {}') first.",
+                cfg.id, cfg.id
+            )));
+        }
+        let pid = spawn_detached(&plan.command)?;
+        let _ = record_mount(&cfg.id, pid, &cfg.drive_letter, plan.backend);
+        return Ok((
+            plan,
+            format!(
+                "Mounted {} in background (PID {}) at {}.{}",
+                cfg.id,
+                pid,
+                if cfg!(windows) {
+                    format!("{}:", cfg.drive_letter)
+                } else {
+                    format!("~/mountlet/{}", cfg.id)
+                },
+                logo_note
+            ),
+        ));
+    }
+
     let output = run_shell_command(&plan.command)?;
     if output.status.success() {
+        let _ = record_mount(&cfg.id, 0, &cfg.drive_letter, plan.backend);
         Ok((
             plan,
             format!(
@@ -190,7 +233,7 @@ pub fn execute_mount(cfg: &DriveConfig, dry_run: bool) -> Result<(MountPlan, Str
     }
 }
 
-/// Executes unmount for `cfg` and cleans up its Windows Explorer drive icon override.
+/// Executes unmount for `cfg`, kills its tracked PID if running, and cleans up its icon.
 pub fn execute_unmount(cfg: &DriveConfig, dry_run: bool) -> Result<(MountPlan, String)> {
     let host: HostStatus = run_doctor();
     let plan = build_mount_plan(cfg, &host);
@@ -199,14 +242,121 @@ pub fn execute_unmount(cfg: &DriveConfig, dry_run: bool) -> Result<(MountPlan, S
         return Ok((plan, "Dry run only — no unmount command executed.".into()));
     }
 
-    let output = run_shell_command(&plan.unmount_command)?;
     let _ = clear_drive_icon(&cfg.drive_letter);
 
+    if let Some(live) = forget_mount(&cfg.id) {
+        if live.backend == "windows-webdav" {
+            let output = run_shell_command(&plan.unmount_command)?;
+            if output.status.success() {
+                return Ok((plan, format!("Unmounted {} and cleared drive icon.", cfg.id)));
+            }
+            let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            return Err(Error::Mount(format!("unmount returned error: {stderr}")));
+        }
+        let killed = kill_pid(live.pid);
+        if killed {
+            return Ok((
+                plan,
+                format!("Stopped {} (PID {}) and cleared drive icon.", cfg.id, live.pid),
+            ));
+        }
+    }
+
+    let output = run_shell_command(&plan.unmount_command)?;
     if output.status.success() {
         Ok((plan, format!("Unmounted {} and cleared drive icon.", cfg.id)))
     } else {
         let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
         Err(Error::Mount(format!("unmount returned error: {stderr}")))
+    }
+}
+
+/// Launches interactive `rclone config create <id> <type>` so users can sign in
+/// via browser OAuth2 or enter S3/WebDAV/FTP keys easily.
+pub fn launch_auth(cfg: &DriveConfig) -> Result<String> {
+    let host = run_doctor();
+    let Some(rclone_bin) = host.rclone else {
+        return Err(Error::Mount(
+            "rclone is not installed yet. Click 'Install rclone' (or run 'mountlet install-rclone') first.".into(),
+        ));
+    };
+    let spec = find_provider(&cfg.provider_id)
+        .ok_or_else(|| Error::NotFound(format!("unknown provider '{}'", cfg.provider_id)))?;
+
+    let mut args = vec!["config".to_string(), "create".to_string(), cfg.id.clone(), spec.rclone_type.to_string()];
+    if !cfg.endpoint.is_empty() && matches!(spec.protocol, Protocol::WebDav | Protocol::Lsaf | Protocol::S3) {
+        if matches!(spec.protocol, Protocol::WebDav | Protocol::Lsaf) {
+            args.push(format!("url={}", cfg.endpoint));
+        } else {
+            args.push(format!("endpoint={}", resolve_endpoint(cfg)));
+        }
+    }
+
+    #[cfg(windows)]
+    {
+        let joined = args
+            .iter()
+            .map(|a| if a.contains(' ') { format!("\"{a}\"") } else { a.clone() })
+            .collect::<Vec<_>>()
+            .join(" ");
+        let _ = Command::new("cmd")
+            .args(["/C", "start", &format!("mountlet Sign In — {}", cfg.id), &rclone_bin])
+            .args(joined.split_whitespace())
+            .spawn()?;
+        Ok(format!(
+            "Opened sign-in window for '{}' ({}). Finish login in the terminal/browser, then click Mount!",
+            cfg.id, spec.name
+        ))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = Command::new(&rclone_bin).args(&args).spawn()?;
+        Ok(format!("Started rclone auth for '{}' ({}).", cfg.id, spec.name))
+    }
+}
+
+/// Launches the official free package manager command to install `rclone`.
+pub fn launch_install_rclone() -> Result<String> {
+    #[cfg(windows)]
+    {
+        Command::new("cmd")
+            .args(["/C", "start", "Install rclone", "winget", "install", "Rclone.Rclone", "--accept-package-agreements", "--accept-source-agreements"])
+            .spawn()?;
+        Ok("Opened winget installer for rclone. Once finished, refresh mountlet to unlock all 47 providers!".into())
+    }
+    #[cfg(target_os = "macos")]
+    {
+        Ok("Run in Terminal: brew install rclone && brew install --cask macfuse".into())
+    }
+    #[cfg(all(not(windows), not(target_os = "macos")))]
+    {
+        Ok("Run in Terminal: sudo apt install rclone fuse3 (or your distro package manager)".into())
+    }
+}
+
+fn spawn_detached(cmd: &str) -> Result<u32> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let child = Command::new("cmd")
+            .args(["/C", cmd])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn()?;
+        Ok(child.id())
+    }
+    #[cfg(not(windows))]
+    {
+        let child = Command::new("sh")
+            .args(["-c", cmd])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()?;
+        Ok(child.id())
     }
 }
 
